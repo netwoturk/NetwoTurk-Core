@@ -13,7 +13,7 @@ require_once __DIR__.'/classes/NtcrAdminController.php';
 
 class NtCreatorRewards extends Module
 {
-    const VERSION = '1.4.6';
+    const VERSION = '1.4.7';
     public function __construct()
     {
         $this->name='ntcreatorrewards'; $this->tab='administration'; $this->version=self::VERSION;
@@ -46,7 +46,8 @@ class NtCreatorRewards extends Module
     public function hookActionFrontControllerSetMedia()
     {
         if ($this->context->controller instanceof NtcreatorrewardsRewardsModuleFrontController) {
-            $this->context->controller->registerStylesheet('ntcr-front','modules/'.$this->name.'/views/css/front.css',array('version'=>$this->version));
+            // Use a neutral asset name: some browser filters block paths containing "rewards" + "front.css".
+            $this->context->controller->registerStylesheet('ntcr-ui','modules/'.$this->name.'/views/css/ui.css',array('version'=>$this->version));
             $this->context->controller->registerJavascript('ntcr-front','modules/'.$this->name.'/views/js/front.js',array('position'=>'bottom','version'=>$this->version));
         }
     }
