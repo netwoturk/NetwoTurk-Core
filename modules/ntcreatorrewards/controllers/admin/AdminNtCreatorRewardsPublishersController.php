@@ -1,7 +1,6 @@
 <?php
-class AdminNtCreatorRewardsPublishersController extends ModuleAdminController
+class AdminNtCreatorRewardsPublishersController extends NtcrAdminController
 {
-    public function __construct(){parent::__construct();$this->bootstrap=true;}
     public function postProcess()
     {
         if(Tools::isSubmit('verifyPublisher')){$id=(int)Tools::getValue('id_publisher');$shop=(int)$this->context->shop->id;$p=Db::getInstance()->getRow('SELECT * FROM `'._DB_PREFIX_.'ntcr_publisher` WHERE id_publisher='.$id.' AND id_shop='.$shop);if(!$p||!$p['pending_handle'])$this->errors[]='Doğrulanacak kayıt bulunamadı.';else try{$creator=trim((string)Tools::getValue('creator_id'));if(!Db::getInstance()->update('ntcr_publisher',array('handle'=>pSQL($p['pending_handle']),'pending_handle'=>null,'creator_id'=>$creator===''?null:pSQL($creator),'status'=>'verified','date_upd'=>date('Y-m-d H:i:s')),'id_publisher='.$id))throw new RuntimeException('Yayıncı doğrulanamadı.');$this->showClaimResult(NtcrService::claimHistoricalRows($id,$shop,(int)$this->context->employee->id),'Yayıncı doğrulandı; ');}catch(Exception $e){$this->errors[]=$e->getMessage();}}

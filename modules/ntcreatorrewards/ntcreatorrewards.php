@@ -8,10 +8,11 @@ require_once __DIR__.'/classes/NtcrXlsxReader.php';
 require_once __DIR__.'/classes/NtcrService.php';
 require_once __DIR__.'/classes/NtcrRequestService.php';
 require_once __DIR__.'/classes/NtcrLicenseClient.php';
+require_once __DIR__.'/classes/NtcrAdminController.php';
 
 class NtCreatorRewards extends Module
 {
-    const VERSION = '1.1.3';
+    const VERSION = '1.2.0';
     public function __construct()
     {
         $this->name='ntcreatorrewards'; $this->tab='administration'; $this->version=self::VERSION;
