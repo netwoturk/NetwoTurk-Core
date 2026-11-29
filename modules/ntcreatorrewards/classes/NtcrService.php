@@ -34,7 +34,7 @@ class NtcrService
         if($creator!==null)$matches=$db->executeS("SELECT * FROM `"._DB_PREFIX_."ntcr_publisher` WHERE id_shop=".(int)$shop." AND creator_id='".pSQL($creator)."' LIMIT 2");
         if(!$matches&&$handle)$matches=$db->executeS("SELECT * FROM `"._DB_PREFIX_."ntcr_publisher` WHERE id_shop=".(int)$shop." AND status='verified' AND handle='".pSQL($handle)."' LIMIT 2");
         if(count($matches)>1)return array(null,'conflict','Birden fazla yayıncı eşleşti; yönetici incelemesi gerekiyor.');
-        if(count($matches)===1)return array($matches[0],'ready','');
+        if(count($matches)===1)return !empty($matches[0]['is_manager'])?array($matches[0],'manager','Menajer hesabı; puan hesaplaması kapalı.'):array($matches[0],'ready','');
         if($handle){$pending=$db->executeS("SELECT id_publisher FROM `"._DB_PREFIX_."ntcr_publisher` WHERE id_shop=".(int)$shop." AND status='pending' AND pending_handle='".pSQL($handle)."' LIMIT 2");if(count($pending)>1)return array(null,'conflict','Aynı kullanıcı adı için birden fazla bekleyen kayıt var.');if(count($pending)===1)return array(null,'unmatched','Yayıncı başvurusu yönetici onayı bekliyor.');}
         return array(null,'unmatched','Kayıtlı müşteri eşleşmesi bulunamadı.');
     }
@@ -59,7 +59,7 @@ class NtcrService
         $db=Db::getInstance();$db->execute('START TRANSACTION');
         try{
             $locked=$db->executeS('SELECT * FROM `'._DB_PREFIX_.'ntcr_publisher` WHERE id_publisher='.(int)$publisher.' AND id_shop='.(int)$shop." AND status='verified' LIMIT 1 FOR UPDATE");$p=$locked?$locked[0]:false;
-            if(!$p||(!$p['handle']&&!$p['creator_id']))throw new RuntimeException('Doğrulanmış yayıncı kimliği bulunamadı.');
+            if(!$p||(!$p['handle']&&!$p['creator_id']))throw new RuntimeException('Doğrulanmış yayıncı kimliği bulunamadı.');if(!empty($p['is_manager']))throw new RuntimeException('Menajer hesabında puan aktarımı kapalıdır.');
             $identity=array();if($p['creator_id'])$identity[]="r.creator_id='".pSQL($p['creator_id'])."'";if($p['handle'])$identity[]="r.handle='".pSQL($p['handle'])."'";
             $rows=$db->executeS('SELECT r.*,b.status batch_status,b.fx_rate,b.share_rate FROM `'._DB_PREFIX_.'ntcr_source_row` r INNER JOIN `'._DB_PREFIX_.'ntcr_batch` b ON b.id_batch=r.id_batch WHERE b.id_shop='.(int)$shop.' AND r.id_publisher IS NULL AND r.incentive_usd IS NOT NULL AND ('.implode(' OR ',$identity).') FOR UPDATE');
             $linked=0;$activated=0;$pending=0;
