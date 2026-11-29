@@ -2,7 +2,7 @@
 class NtcrService
 {
     public static function publisherForCustomer($idCustomer,$idShop)
-    { return Db::getInstance()->getRow('SELECT * FROM `'._DB_PREFIX_.'ntcr_publisher` WHERE id_customer='.(int)$idCustomer.' AND id_shop='.(int)$idShop); }
+    { NtcrInstaller::ensurePublisherFlags();return Db::getInstance()->getRow('SELECT * FROM `'._DB_PREFIX_.'ntcr_publisher` WHERE id_customer='.(int)$idCustomer.' AND id_shop='.(int)$idShop); }
     public static function requestHandle($idCustomer,$idShop,$input)
     {
         $h=NtcrHandle::normalize($input);$now=date('Y-m-d H:i:s');$db=Db::getInstance();$row=self::publisherForCustomer($idCustomer,$idShop);
@@ -46,6 +46,7 @@ class NtcrService
     }
     public static function approve($batch,$fx,$employee,$shop)
     {
+        NtcrInstaller::ensurePublisherFlags();
         $fx=NtcrDecimal::normalize($fx,8);$db=Db::getInstance();$db->execute('START TRANSACTION');try{$locked=$db->executeS('SELECT * FROM `'._DB_PREFIX_.'ntcr_batch` WHERE id_batch='.(int)$batch.' AND id_shop='.(int)$shop.' LIMIT 1 FOR UPDATE');$b=$locked?$locked[0]:false;if(!$b||$b['status']==='approved')throw new RuntimeException('Parti bulunamadı veya zaten onaylandı.');
             $rows=$db->executeS('SELECT * FROM `'._DB_PREFIX_.'ntcr_source_row` WHERE id_batch='.(int)$batch." AND validation_status='ready' FOR UPDATE");
             foreach($rows as $r){$target=NtcrDecimal::points($r['incentive_usd'],$b['share_rate'],$fx)+self::activityBonusPoints($r['live_hours'],$r['valid_days']);$entitlement=$db->executeS('SELECT net_points FROM `'._DB_PREFIX_.'ntcr_period_entitlement` WHERE id_shop='.(int)$shop.' AND id_publisher='.(int)$r['id_publisher']." AND period='".pSQL($b['period'])."' LIMIT 1 FOR UPDATE");$old=$entitlement?(int)$entitlement[0]['net_points']:0;$diff=$target-$old;
