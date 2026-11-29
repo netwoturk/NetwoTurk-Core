@@ -54,5 +54,24 @@ class NtcrService
             $db->update('ntcr_batch',array('fx_rate'=>$fx,'status'=>'approved','date_approved'=>date('Y-m-d H:i:s')),'id_batch='.(int)$batch);$db->execute('COMMIT');return count($rows);
         }catch(Exception $e){$db->execute('ROLLBACK');throw $e;}
     }
+    public static function claimHistoricalRows($publisher,$shop,$employee)
+    {
+        $db=Db::getInstance();$db->execute('START TRANSACTION');
+        try{
+            $locked=$db->executeS('SELECT * FROM `'._DB_PREFIX_.'ntcr_publisher` WHERE id_publisher='.(int)$publisher.' AND id_shop='.(int)$shop." AND status='verified' LIMIT 1 FOR UPDATE");$p=$locked?$locked[0]:false;
+            if(!$p||(!$p['handle']&&!$p['creator_id']))throw new RuntimeException('Doğrulanmış yayıncı kimliği bulunamadı.');
+            $identity=array();if($p['creator_id'])$identity[]="r.creator_id='".pSQL($p['creator_id'])."'";if($p['handle'])$identity[]="r.handle='".pSQL($p['handle'])."'";
+            $rows=$db->executeS('SELECT r.*,b.status batch_status,b.fx_rate,b.share_rate FROM `'._DB_PREFIX_.'ntcr_source_row` r INNER JOIN `'._DB_PREFIX_.'ntcr_batch` b ON b.id_batch=r.id_batch WHERE b.id_shop='.(int)$shop.' AND r.id_publisher IS NULL AND r.incentive_usd IS NOT NULL AND ('.implode(' OR ',$identity).') FOR UPDATE');
+            $linked=0;$activated=0;$pending=0;
+            foreach($rows as $r){$target=null;if($r['batch_status']==='approved'){if($r['fx_rate']===null)throw new RuntimeException('Onaylı raporun dönem kuru bulunamadı.');$target=NtcrDecimal::points($r['incentive_usd'],$r['share_rate'],$r['fx_rate']);self::applyApprovedEntitlement($db,$r,$p,$target,$shop,$employee);$activated++;}else{$pending++;}$db->update('ntcr_source_row',array('id_publisher'=>(int)$p['id_publisher'],'validation_status'=>'ready','validation_message'=>'','target_points'=>$target),'id_source_row='.(int)$r['id_source_row']);$linked++;}
+            $db->execute('COMMIT');return array('linked'=>$linked,'activated'=>$activated,'pending'=>$pending);
+        }catch(Exception $e){$db->execute('ROLLBACK');throw $e;}
+    }
+    private static function applyApprovedEntitlement($db,$row,$publisher,$target,$shop,$employee)
+    {
+        $entitlement=$db->executeS('SELECT net_points FROM `'._DB_PREFIX_.'ntcr_period_entitlement` WHERE id_shop='.(int)$shop.' AND id_publisher='.(int)$publisher['id_publisher']." AND period='".pSQL($row['period'])."' LIMIT 1 FOR UPDATE");$old=$entitlement?(int)$entitlement[0]['net_points']:0;$diff=(int)$target-$old;
+        if($diff!==0){$key='period:'.$shop.':'.$publisher['id_publisher'].':'.$row['period'].':target:'.$target;$ok=$db->insert('ntcr_ledger',array('id_shop'=>$shop,'id_publisher'=>(int)$publisher['id_publisher'],'period'=>$row['period'],'type'=>$diff>0?'earning':'correction','points'=>$diff,'idempotency_key'=>pSQL($key),'reference_type'=>'late_claim','reference_id'=>(int)$row['id_source_row'],'description'=>pSQL($row['period'].' dönemi geç eşleştirme puanı'),'id_employee'=>$employee,'date_add'=>date('Y-m-d H:i:s')));if(!$ok)throw new RuntimeException('Geçmiş dönem puan hareketi kaydedilemedi.');$db->execute('INSERT INTO `'._DB_PREFIX_.'ntcr_wallet` (id_publisher,available_points,reserved_points,debt_points,date_upd) VALUES ('.(int)$publisher['id_publisher'].','.(int)$diff.',0,0,NOW()) ON DUPLICATE KEY UPDATE available_points=available_points+'.(int)$diff.',date_upd=NOW()');}
+        $db->execute('INSERT INTO `'._DB_PREFIX_.'ntcr_period_entitlement` (id_shop,id_publisher,period,net_points,last_batch_id,date_upd) VALUES ('.(int)$shop.','.(int)$publisher['id_publisher'].',\''.pSQL($row['period']).'\','.(int)$target.','.(int)$row['id_batch'].',NOW()) ON DUPLICATE KEY UPDATE net_points='.(int)$target.',last_batch_id='.(int)$row['id_batch'].',date_upd=NOW()');
+    }
     private static function addDecimal($a,$b){if(function_exists('bcadd'))return bcadd($a,$b,8);return number_format((float)$a+(float)$b,8,'.','');}
 }
