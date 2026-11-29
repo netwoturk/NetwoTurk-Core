@@ -2,6 +2,7 @@
 abstract class NtcrAdminController extends ModuleAdminController
 {
     public function __construct(){parent::__construct();$this->bootstrap=true;}
+    public function setMedia($isNewTheme=false){parent::setMedia($isNewTheme);$this->addJS(_MODULE_DIR_.'ntcreatorrewards/views/js/admin.js');}
     public function initContent()
     {
         parent::initContent();

@@ -2,7 +2,7 @@
 class NtcrXlsxReader
 {
     const MAX_FILE=20971520; const MAX_XML=134217728; const MAX_ROWS=100000;
-    private $required=array('Data Month','Creator ID','Creator nickname','Handle','Diamonds','Valid days(d)','LIVE duration(h)','Estimated bonus - Activeness incentive');
+    private $required=array('Data Month','Creator ID','Creator nickname','Handle','Diamonds','Valid days(d)','LIVE duration(h)','Estimated bonus - Incremental revenue incentive','Estimated bonus - Activeness incentive');
     public function read($file)
     {
         if (!class_exists('ZipArchive')) { throw new RuntimeException('XLSX aktarımı için PHP Zip uzantısı gereklidir.'); }

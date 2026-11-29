@@ -13,7 +13,7 @@ require_once __DIR__.'/classes/NtcrAdminController.php';
 
 class NtCreatorRewards extends Module
 {
-    const VERSION = '1.3.1';
+    const VERSION = '1.4.2';
     public function __construct()
     {
         $this->name='ntcreatorrewards'; $this->tab='administration'; $this->version=self::VERSION;
