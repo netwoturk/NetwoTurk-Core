@@ -1,4 +1,5 @@
 <?php
+require_once dirname(__DIR__, 2).'/classes/NtcrAdminController.php';
 class AdminNtCreatorRewardsReportsController extends NtcrAdminController
 {
     public function postProcess(){if(Tools::isSubmit('downloadNtcrPdf')){$this->download();}parent::postProcess();}

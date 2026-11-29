@@ -1,4 +1,5 @@
 <?php
+require_once dirname(__DIR__, 2).'/classes/NtcrAdminController.php';
 class AdminNtCreatorRewardsLicenseController extends NtcrAdminController
 {
     public function postProcess(){if(Tools::isSubmit('submitNtcrLicense'))try{(new NtcrLicenseClient())->activate(Tools::getValue('license_key'));$this->confirmations[]='Lisans etkinleştirildi.';}catch(Exception $e){$this->errors[]=$e->getMessage();}parent::postProcess();}

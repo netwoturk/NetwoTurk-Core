@@ -1,4 +1,5 @@
 <?php
+require_once dirname(__DIR__, 2).'/classes/NtcrAdminController.php';
 class AdminNtCreatorRewardsPublishersController extends NtcrAdminController
 {
     public function postProcess()

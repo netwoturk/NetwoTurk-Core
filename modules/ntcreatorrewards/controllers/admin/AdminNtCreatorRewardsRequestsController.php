@@ -1,4 +1,5 @@
 <?php
+require_once dirname(__DIR__, 2).'/classes/NtcrAdminController.php';
 class AdminNtCreatorRewardsRequestsController extends NtcrAdminController
 {
     public function postProcess(){if(Tools::isSubmit('transitionNtcrRequest'))try{NtcrRequestService::transition((int)Tools::getValue('id_request'),Tools::getValue('to_status'),(int)$this->context->employee->id,(int)$this->context->shop->id,Tools::getValue('public_note'),Tools::getValue('private_note'));$this->confirmations[]='Talep durumu güncellendi.';}catch(Exception $e){$this->errors[]=$e->getMessage();}parent::postProcess();}
