@@ -13,7 +13,7 @@ require_once __DIR__.'/classes/NtcrAdminController.php';
 
 class NtCreatorRewards extends Module
 {
-    const VERSION = '1.4.3';
+    const VERSION = '1.4.4';
     public function __construct()
     {
         $this->name='ntcreatorrewards'; $this->tab='administration'; $this->version=self::VERSION;
@@ -38,6 +38,7 @@ class NtCreatorRewards extends Module
     }
     public function hookDisplayCustomerAccount()
     {
+        if($this->context->customer->isLogged()){$p=NtcrService::publisherForCustomer((int)$this->context->customer->id,(int)$this->context->shop->id);if($p&&isset($p['rewards_active'])&&!$p['rewards_active'])return '';}
         $this->context->smarty->assign('ntcr_url',$this->context->link->getModuleLink($this->name,'rewards'));
         return $this->display(__FILE__,'views/templates/hook/account-link.tpl');
     }

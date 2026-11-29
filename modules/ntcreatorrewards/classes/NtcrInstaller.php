@@ -12,7 +12,7 @@ class NtcrInstaller
         Configuration::updateValue('NTCR_LICENSE_API','https://netwoturktech.com/module/ntlicensemanager/');
         return self::tabs($module);
     }
-    public static function upgrade(){foreach(self::sql() as $sql)if(!Db::getInstance()->execute($sql))return false;$column=Db::getInstance()->executeS("SHOW COLUMNS FROM `"._DB_PREFIX_."ntcr_publisher` LIKE 'is_manager'");if(!$column&&!Db::getInstance()->execute("ALTER TABLE `"._DB_PREFIX_."ntcr_publisher` ADD `is_manager` TINYINT(1) NOT NULL DEFAULT 0 AFTER `cash_allowed`"))return false;return true;}
+    public static function upgrade(){foreach(self::sql() as $sql)if(!Db::getInstance()->execute($sql))return false;$column=Db::getInstance()->executeS("SHOW COLUMNS FROM `"._DB_PREFIX_."ntcr_publisher` LIKE 'is_manager'");if(!$column&&!Db::getInstance()->execute("ALTER TABLE `"._DB_PREFIX_."ntcr_publisher` ADD `is_manager` TINYINT(1) NOT NULL DEFAULT 0 AFTER `cash_allowed`"))return false;$active=Db::getInstance()->executeS("SHOW COLUMNS FROM `"._DB_PREFIX_."ntcr_publisher` LIKE 'rewards_active'");if(!$active&&!Db::getInstance()->execute("ALTER TABLE `"._DB_PREFIX_."ntcr_publisher` ADD `rewards_active` TINYINT(1) NOT NULL DEFAULT 1 AFTER `is_manager`"))return false;return true;}
     public static function uninstall($module)
     {
         foreach(array('AdminNtCreatorRewards','AdminNtCreatorRewardsImport','AdminNtCreatorRewardsPublishers','AdminNtCreatorRewardsCatalog','AdminNtCreatorRewardsRequests','AdminNtCreatorRewardsReports','AdminNtCreatorRewardsLicense') as $class){$id=(int)Tab::getIdFromClassName($class);if($id)(new Tab($id))->delete();}
