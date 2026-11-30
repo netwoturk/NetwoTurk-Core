@@ -44,6 +44,34 @@ class NtcrIncentiveService
             $db->insert('ntcr_request_event',array('id_request'=>$id,'to_status'=>'pending','date_add'=>$now));$db->insert('ntcr_outbox',array('event_key'=>'request-created:'.$id,'type'=>'request_created','recipient'=>pSQL(Configuration::get('NTCR_NOTIFY_EMAIL')),'payload_json'=>json_encode(array('request_no'=>$no,'type'=>'incentive','reward'=>$defs[$key]['name'],'mode'=>$mode,'publisher'=>$p['handle'],'points'=>$points),JSON_UNESCAPED_UNICODE),'next_attempt_at'=>$now,'date_add'=>$now));$db->execute('COMMIT');return $no;
         }catch(Exception $e){$db->execute('ROLLBACK');throw $e;}
     }
+    public static function setManualClaim($publisher,$key,$claimed,$shop,$employee)
+    {
+        self::ensureSchema();$defs=self::definitions();if(!isset($defs[$key]))throw new InvalidArgumentException('Geçersiz teşvik hediyesi.');$db=Db::getInstance();$db->execute('START TRANSACTION');
+        try{
+            $p=$db->getRow('SELECT * FROM `'._DB_PREFIX_.'ntcr_publisher` WHERE id_publisher='.(int)$publisher.' AND id_shop='.(int)$shop.' LIMIT 1 FOR UPDATE');if(!$p)throw new RuntimeException('Yayıncı bulunamadı.');
+            $claim=$db->getRow("SELECT * FROM `"._DB_PREFIX_."ntcr_incentive_claim` WHERE id_publisher=".(int)$publisher." AND reward_key='".pSQL($key)."' LIMIT 1 FOR UPDATE");
+            if($claimed){
+                if($claim)throw new RuntimeException('Bu hediye zaten verildi olarak işaretli.');$now=date('Y-m-d H:i:s');$no='NTCR-MAN-'.date('Ym').'-'.strtoupper(substr(bin2hex(random_bytes(5)),0,10));$snap=array('incentive'=>true,'manual_history'=>true,'reward_key'=>$key,'name'=>$defs[$key]['name'],'mode'=>'manual','points'=>0,'marked_by'=>(int)$employee);
+                if(!$db->insert('ntcr_request',array('request_no'=>$no,'id_shop'=>$shop,'id_publisher'=>$publisher,'type'=>'gift','status'=>'approved','points'=>0,'snapshot_json'=>json_encode($snap,JSON_UNESCAPED_UNICODE),'public_note'=>'Geçmiş teslimat yönetici tarafından verildi olarak işaretlendi.','private_note'=>'Manuel geçmiş teslimat kaydı','date_add'=>$now,'date_upd'=>$now)))throw new RuntimeException('Geçmiş teslimat kaydı oluşturulamadı.');$request=(int)$db->Insert_ID();
+                if(!$db->insert('ntcr_incentive_claim',array('id_shop'=>$shop,'id_publisher'=>$publisher,'reward_key'=>pSQL($key),'mode'=>'manual','id_request'=>$request,'date_add'=>$now)))throw new RuntimeException('Hediye durumu kaydedilemedi.');$db->insert('ntcr_request_event',array('id_request'=>$request,'to_status'=>'approved','public_note'=>'Yönetici tarafından geçmişte verildi olarak işaretlendi.','private_note'=>'Manuel geçmiş teslimat','id_employee'=>(int)$employee,'date_add'=>$now));
+            }else{
+                if(!$claim)throw new RuntimeException('Bu hediye verildi olarak işaretli değil.');if($claim['mode']!=='manual')throw new RuntimeException('Yayıncı talebiyle oluşan teslimat kaydı buradan geri açılamaz.');$request=(int)$claim['id_request'];$db->delete('ntcr_incentive_claim','id_claim='.(int)$claim['id_claim']);$db->delete('ntcr_request_event','id_request='.$request);$db->delete('ntcr_request','id_request='.$request." AND status='approved'");
+            }
+            $db->insert('ntcr_audit',array('id_shop'=>$shop,'actor_type'=>'employee','actor_id'=>(int)$employee,'action'=>$claimed?'manual_reward_claimed':'manual_reward_reopened','entity_type'=>'publisher','entity_id'=>$publisher,'payload_json'=>json_encode(array('reward_key'=>$key,'name'=>$defs[$key]['name']),JSON_UNESCAPED_UNICODE),'date_add'=>date('Y-m-d H:i:s')));$db->execute('COMMIT');return true;
+        }catch(Exception $e){$db->execute('ROLLBACK');throw $e;}
+    }
     private static function nextPeriod($period){$d=DateTimeImmutable::createFromFormat('!Ym',(string)$period);return $d?$d->modify('+1 month')->format('Ym'):'';}
-    private static function ensureSchema(){if(!Db::getInstance()->execute("CREATE TABLE IF NOT EXISTS `"._DB_PREFIX_."ntcr_incentive_claim` (`id_claim` BIGINT UNSIGNED AUTO_INCREMENT,`id_shop` INT UNSIGNED NOT NULL,`id_publisher` INT UNSIGNED NOT NULL,`reward_key` VARCHAR(32) NOT NULL,`mode` ENUM('performance','points') NOT NULL,`id_request` BIGINT UNSIGNED NOT NULL,`date_add` DATETIME NOT NULL,PRIMARY KEY(`id_claim`),UNIQUE KEY `uq_reward`(`id_publisher`,`reward_key`),UNIQUE KEY `uq_request`(`id_request`),KEY `idx_shop`(`id_shop`,`date_add`)) ENGINE="._MYSQL_ENGINE_." DEFAULT CHARSET=utf8mb4"))throw new RuntimeException('Teşvik veri yapısı hazırlanamadı.');}
+    public static function ensureSchema()
+    {
+        $db = Db::getInstance();
+        $table = _DB_PREFIX_.'ntcr_incentive_claim';
+        $sql = "CREATE TABLE IF NOT EXISTS `".$table."` (`id_claim` BIGINT UNSIGNED AUTO_INCREMENT,`id_shop` INT UNSIGNED NOT NULL,`id_publisher` INT UNSIGNED NOT NULL,`reward_key` VARCHAR(32) NOT NULL,`mode` ENUM('performance','points','manual') NOT NULL,`id_request` BIGINT UNSIGNED NOT NULL,`date_add` DATETIME NOT NULL,PRIMARY KEY(`id_claim`),UNIQUE KEY `uq_reward`(`id_publisher`,`reward_key`),UNIQUE KEY `uq_request`(`id_request`),KEY `idx_shop`(`id_shop`,`date_add`)) ENGINE="._MYSQL_ENGINE_." DEFAULT CHARSET=utf8mb4";
+        if (!$db->execute($sql)) {
+            throw new RuntimeException('Teşvik veri yapısı hazırlanamadı.');
+        }
+        $type = (string)$db->getValue("SELECT COLUMN_TYPE FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='".pSQL($table)."' AND COLUMN_NAME='mode'");
+        if (strpos($type, "'manual'") === false && !$db->execute("ALTER TABLE `".$table."` MODIFY `mode` ENUM('performance','points','manual') NOT NULL")) {
+            throw new RuntimeException('Manuel teşvik veri yapısı hazırlanamadı.');
+        }
+    }
 }
