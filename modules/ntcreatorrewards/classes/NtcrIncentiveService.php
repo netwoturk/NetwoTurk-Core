@@ -48,8 +48,8 @@ class NtcrIncentiveService
     {
         self::ensureSchema();$defs=self::definitions();if(!isset($defs[$key]))throw new InvalidArgumentException('Geçersiz teşvik hediyesi.');$db=Db::getInstance();$db->execute('START TRANSACTION');
         try{
-            $p=$db->getRow('SELECT * FROM `'._DB_PREFIX_.'ntcr_publisher` WHERE id_publisher='.(int)$publisher.' AND id_shop='.(int)$shop.' LIMIT 1 FOR UPDATE');if(!$p)throw new RuntimeException('Yayıncı bulunamadı.');
-            $claim=$db->getRow("SELECT * FROM `"._DB_PREFIX_."ntcr_incentive_claim` WHERE id_publisher=".(int)$publisher." AND reward_key='".pSQL($key)."' LIMIT 1 FOR UPDATE");
+            $locked=$db->executeS('SELECT * FROM `'._DB_PREFIX_.'ntcr_publisher` WHERE id_publisher='.(int)$publisher.' AND id_shop='.(int)$shop.' LIMIT 1 FOR UPDATE');$p=$locked?$locked[0]:false;if(!$p)throw new RuntimeException('Yayıncı bulunamadı.');
+            $locked=$db->executeS("SELECT * FROM `"._DB_PREFIX_."ntcr_incentive_claim` WHERE id_publisher=".(int)$publisher." AND reward_key='".pSQL($key)."' LIMIT 1 FOR UPDATE");$claim=$locked?$locked[0]:false;
             if($claimed){
                 if($claim)throw new RuntimeException('Bu hediye zaten verildi olarak işaretli.');$now=date('Y-m-d H:i:s');$no='NTCR-MAN-'.date('Ym').'-'.strtoupper(substr(bin2hex(random_bytes(5)),0,10));$snap=array('incentive'=>true,'manual_history'=>true,'reward_key'=>$key,'name'=>$defs[$key]['name'],'mode'=>'manual','points'=>0,'marked_by'=>(int)$employee);
                 if(!$db->insert('ntcr_request',array('request_no'=>$no,'id_shop'=>$shop,'id_publisher'=>$publisher,'type'=>'gift','status'=>'approved','points'=>0,'snapshot_json'=>json_encode($snap,JSON_UNESCAPED_UNICODE),'public_note'=>'Geçmiş teslimat yönetici tarafından verildi olarak işaretlendi.','private_note'=>'Manuel geçmiş teslimat kaydı','date_add'=>$now,'date_upd'=>$now)))throw new RuntimeException('Geçmiş teslimat kaydı oluşturulamadı.');$request=(int)$db->Insert_ID();
