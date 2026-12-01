@@ -1,1 +1,1 @@
-<a class="col-lg-4 col-md-6 col-sm-6 col-xs-12" id="ntcr-account-link" href="{$ntcr_url|escape:'htmlall':'UTF-8'}"><span class="link-item"><i class="material-icons">redeem</i> Ödüllerim</span></a>
+<a class="col-lg-4 col-md-6 col-sm-6 col-xs-12" id="ntcr-account-link" href="{$ntcr_url|escape:'htmlall':'UTF-8'}"><span class="link-item"><i class="material-icons">redeem</i> TikTok Yayıncı Panelim<small style="display:block;margin-top:6px;line-height:1.35">Performansını, puanlarını ve destek taleplerini görüntüle</small></span></a>

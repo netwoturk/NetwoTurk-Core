@@ -1,5 +1,5 @@
 {extends file='page.tpl'}
-{block name='page_title'}Ödüllerim{/block}
+{block name='page_title'}TikTok Yayıncı Panelim{/block}
 {block name='page_content'}
 {if $ntcr_inline_css|default:''}<style id="ntcr-inline-fallback">{$ntcr_inline_css nofilter}</style>{/if}
 <div class="ntcr-wrap">

@@ -13,13 +13,17 @@ require_once __DIR__.'/classes/NtcrAdminController.php';
 
 class NtCreatorRewards extends Module
 {
-    const VERSION = '1.5.15';
+    const VERSION = '1.5.21';
     public function __construct()
     {
         $this->name='ntcreatorrewards'; $this->tab='administration'; $this->version=self::VERSION;
         $this->author='NetwoTürk'; $this->bootstrap=true; $this->need_instance=0;
         $this->controllers=array('rewards');
         parent::__construct();
+        if(Module::isInstalled($this->name)&&method_exists($this,'isRegisteredInHook')){
+            if(!$this->isRegisteredInHook('displayBackOfficeHeader'))$this->registerHook('displayBackOfficeHeader');
+            if(!$this->isRegisteredInHook('actionAdminControllerSetMedia'))$this->registerHook('actionAdminControllerSetMedia');
+        }
         $this->displayName='Influencer Ajans – Yayıncı Ödül Sistemi';
         $this->description='TikTok aylık performans raporlarını puana dönüştürür ve yayıncı ödül taleplerini yönetir.';
         $this->ps_versions_compliancy=array('min'=>'8.2.0','max'=>'8.99.99');
@@ -29,11 +33,15 @@ class NtCreatorRewards extends Module
         return parent::install() && NtcrInstaller::install($this)
             && $this->registerHook('displayCustomerAccount')
             && $this->registerHook('displayMyAccountBlock')
-            && $this->registerHook('actionFrontControllerSetMedia');
+            && $this->registerHook('actionFrontControllerSetMedia')
+            && $this->registerHook('displayBackOfficeHeader')
+            && $this->registerHook('actionAdminControllerSetMedia');
     }
     public function uninstall() { return NtcrInstaller::uninstall($this) && parent::uninstall(); }
     public function getContent()
     {
+        $this->registerHook('displayBackOfficeHeader');
+        $this->registerHook('actionAdminControllerSetMedia');
         Tools::redirectAdmin($this->context->link->getAdminLink('AdminNtCreatorRewards'));
     }
     public function hookDisplayCustomerAccount()
@@ -50,5 +58,17 @@ class NtCreatorRewards extends Module
             $this->context->controller->registerStylesheet('ntcr-ui','modules/'.$this->name.'/views/css/ui.css',array('version'=>$this->version));
             $this->context->controller->registerJavascript('ntcr-front','modules/'.$this->name.'/views/js/front.js',array('position'=>'bottom','version'=>$this->version));
         }
+    }
+    public function hookDisplayBackOfficeHeader()
+    {
+        if(!$this->context->employee||!(int)$this->context->employee->id)return '';
+        $this->context->smarty->assign(array('ntcr_admin_requests_url'=>$this->context->link->getAdminLink('AdminNtCreatorRewardsRequests'),'ntcr_admin_asset_base'=>$this->_path));
+        return $this->display(__FILE__,'views/templates/hook/admin-notification-link.tpl');
+    }
+    public function hookActionAdminControllerSetMedia()
+    {
+        if(!$this->context->employee||!(int)$this->context->employee->id)return;
+        $this->context->controller->addJS($this->_path.'views/js/admin-notification-link.js?v='.$this->version);
+        Media::addJsDef(array('ntcrAdminRequestsUrl'=>$this->context->link->getAdminLink('AdminNtCreatorRewardsRequests')));
     }
 }
