@@ -22,12 +22,12 @@ class AdminNtCreatorRewardsPublishersController extends NtcrAdminController
         if(Tools::strlen($reason)<5)throw new RuntimeException('Puan düzeltmesi için en az 5 karakterlik açıklama yazın.');
         $db=Db::getInstance();$db->execute('START TRANSACTION');
         try{
-            $row=$db->getRow('SELECT * FROM `'._DB_PREFIX_.'ntcr_publisher` WHERE id_publisher='.$publisher.' AND id_shop='.$shop.' FOR UPDATE');
+            $publisherRows=$db->executeS('SELECT * FROM `'._DB_PREFIX_.'ntcr_publisher` WHERE id_publisher='.$publisher.' AND id_shop='.$shop.' LIMIT 1 FOR UPDATE');$row=$publisherRows?$publisherRows[0]:false;
             if(!$row)throw new RuntimeException('Yayıncı bulunamadı.');
             if(!empty($row['is_manager']))throw new RuntimeException('Menajer hesaplarında puan kullanımı kapalıdır.');
             if(empty($row['rewards_active']))throw new RuntimeException('Ödül erişimi kapalı yayıncıya puan eklenemez.');
             $db->execute('INSERT IGNORE INTO `'._DB_PREFIX_.'ntcr_wallet` (id_publisher,available_points,reserved_points,debt_points,date_upd) VALUES ('.$publisher.',0,0,0,NOW())');
-            $wallet=$db->getRow('SELECT * FROM `'._DB_PREFIX_.'ntcr_wallet` WHERE id_publisher='.$publisher.' FOR UPDATE');$before=(int)$wallet['available_points'];$after=$before+$points;
+            $walletRows=$db->executeS('SELECT * FROM `'._DB_PREFIX_.'ntcr_wallet` WHERE id_publisher='.$publisher.' LIMIT 1 FOR UPDATE');$wallet=$walletRows?$walletRows[0]:false;$before=(int)$wallet['available_points'];$after=$before+$points;
             if($after<0)throw new RuntimeException('Bu işlem kullanılabilir puanı sıfırın altına düşürür.');
             if(!$db->execute('UPDATE `'._DB_PREFIX_.'ntcr_wallet` SET available_points='.$after.',date_upd=NOW() WHERE id_publisher='.$publisher))throw new RuntimeException('Yayıncı bakiyesi güncellenemedi.');
             $description=Tools::substr('Manuel puan düzeltmesi: '.$reason,0,255);$key='manual-points:'.$shop.':'.$publisher.':'.$employee.':'.bin2hex(random_bytes(8));
