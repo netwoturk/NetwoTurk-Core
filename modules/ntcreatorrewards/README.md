@@ -1,4 +1,4 @@
-# Influencer Ajans – Yayıncı Ödül Sistemi 1.5.21
+# Influencer Ajans – Yayıncı Ödül Sistemi 1.5.22
 
 PrestaShop 8.2.x için aylık TikTok XLSX raporundan yayıncı puanı hesaplayan bağımsız modül.
 
@@ -6,7 +6,7 @@ Gereksinimler: PHP 8.1–8.4, `bcmath`, `zip`, `SimpleXML`, `openssl` ve `curl` 
 
 ## Kurulum
 
-1. `ntcreatorrewards-1.5.21-final.zip` dosyasını Modül Yöneticisi üzerinden yükleyin.
+1. `ntcreatorrewards-1.5.22-final.zip` dosyasını Modül Yöneticisi üzerinden yükleyin.
 2. **Yayıncı Ödülleri → Lisans** alanında NetwoTürk lisans anahtarını etkinleştirin.
 3. Müşteriler **Hesabım → TikTok Yayıncı Panelim** içinden TikTok kullanıcı adlarını iletir. Yönetici **Yayıncılar** ekranında talebi ve Creator ID'yi doğrular.
 4. Tamamlanmış aya ait TikTok XLSX raporunu **Rapor Aktarımı** ekranına yükleyin. Sistem başlıklara göre alanları bulur; yalnızca `Estimated bonus - Activeness incentive` alanını kullanır.

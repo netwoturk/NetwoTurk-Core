@@ -11,7 +11,35 @@ class AdminNtCreatorRewardsPublishersController extends NtcrAdminController
         if(Tools::isSubmit('setManualIncentive'))try{$claimed=(int)Tools::getValue('claimed')===1;NtcrIncentiveService::setManualClaim((int)Tools::getValue('id_publisher'),(string)Tools::getValue('reward_key'),$claimed,(int)$this->context->shop->id,(int)$this->context->employee->id);$this->confirmations[]=$claimed?'Hediye geçmişte verildi olarak işaretlendi.':'Manuel teslimat işareti kaldırıldı; hediye yeniden açıldı.';}catch(Exception $e){$this->errors[]=$e->getMessage();}
         if(Tools::isSubmit('setPeriodCovered'))try{$covered=(int)Tools::getValue('covered')===1;NtcrService::setPeriodCovered((int)Tools::getValue('id_publisher'),trim((string)Tools::getValue('period')),$covered,(int)$this->context->shop->id,(int)$this->context->employee->id);$this->confirmations[]=$covered?'Dönem zorunlu hediyeyle karşılandı; bu dönemin puanı kapatıldı.':'Dönem kapatma kaydı kaldırıldı; onaylı rapor varsa puan yeniden hesaplandı.';}catch(Exception $e){$this->errors[]=$e->getMessage();}
         if(Tools::isSubmit('adjustPublisherPoints'))try{$this->adjustPublisherPoints();}catch(Exception $e){$this->errors[]=$e->getMessage();}
-        if(Tools::isSubmit('toggleManager')){$id=(int)Tools::getValue('id_publisher');$shop=(int)$this->context->shop->id;$db=Db::getInstance();$db->execute('START TRANSACTION');try{$p=$db->getRow('SELECT * FROM `'._DB_PREFIX_.'ntcr_publisher` WHERE id_publisher='.$id.' AND id_shop='.$shop.' FOR UPDATE');if(!$p)throw new RuntimeException('Yayıncı bulunamadı.');$manager=empty($p['is_manager']);$reserved=(int)$db->getValue('SELECT reserved_points FROM `'._DB_PREFIX_.'ntcr_wallet` WHERE id_publisher='.$id.' FOR UPDATE');$reserved+=(int)$db->getValue('SELECT COALESCE(SUM(reserved_points),0) FROM `'._DB_PREFIX_.'ntcr_activity_bonus` WHERE id_publisher='.$id.' FOR UPDATE');if($manager&&$reserved>0)throw new RuntimeException('Açık bir ödül talebi bulunduğu için önce talebi sonuçlandırın.');$available=(int)$db->getValue('SELECT available_points FROM `'._DB_PREFIX_.'ntcr_wallet` WHERE id_publisher='.$id.' FOR UPDATE');if($manager&&$available!==0)$db->insert('ntcr_ledger',array('id_shop'=>$shop,'id_publisher'=>$id,'type'=>'manager_lock','points'=>-$available,'idempotency_key'=>'manager-lock:'.$id.':'.time(),'description'=>'Menajer hesabı puan kapatma','id_employee'=>(int)$this->context->employee->id,'date_add'=>date('Y-m-d H:i:s')));$db->update('ntcr_publisher',array('is_manager'=>$manager?1:0,'cash_allowed'=>$manager?0:(int)$p['cash_allowed'],'date_upd'=>date('Y-m-d H:i:s')),'id_publisher='.$id);if($manager){$db->execute('UPDATE `'._DB_PREFIX_.'ntcr_wallet` SET available_points=0,reserved_points=0,date_upd=NOW() WHERE id_publisher='.$id);$db->execute('UPDATE `'._DB_PREFIX_.'ntcr_activity_bonus` SET available_points=0,reserved_points=0,date_upd=NOW() WHERE id_publisher='.$id);$db->execute('UPDATE `'._DB_PREFIX_.'ntcr_period_entitlement` SET net_points=0,date_upd=NOW() WHERE id_publisher='.$id);$db->execute("UPDATE `"._DB_PREFIX_."ntcr_source_row` SET validation_status='manager',validation_message='Menajer hesabı; puan hesaplaması kapalı.',target_points=0 WHERE id_publisher=".$id);}else{$db->execute("UPDATE `"._DB_PREFIX_."ntcr_source_row` SET validation_status='ready',validation_message='' WHERE id_publisher=".$id." AND validation_status='manager'");}$db->execute('COMMIT');$this->confirmations[]=$manager?'Yayıncı menajer olarak işaretlendi; puan kullanımı kapatıldı.':'Menajer işareti kaldırıldı.';}catch(Exception $e){$db->execute('ROLLBACK');$this->errors[]=$e->getMessage();}}
+        if(Tools::isSubmit('toggleManager')){
+            $id=(int)Tools::getValue('id_publisher');$shop=(int)$this->context->shop->id;$db=Db::getInstance();$db->execute('START TRANSACTION');
+            try{
+                // getRow()/getValue() append LIMIT 1 after the query and would
+                // produce the invalid MySQL sequence "FOR UPDATE LIMIT 1".
+                $publisherRows=$db->executeS('SELECT * FROM `'._DB_PREFIX_.'ntcr_publisher` WHERE id_publisher='.$id.' AND id_shop='.$shop.' LIMIT 1 FOR UPDATE');
+                $p=$publisherRows?$publisherRows[0]:false;
+                if(!$p)throw new RuntimeException('Yayıncı bulunamadı.');
+                $manager=empty($p['is_manager']);
+                $walletRows=$db->executeS('SELECT available_points,reserved_points FROM `'._DB_PREFIX_.'ntcr_wallet` WHERE id_publisher='.$id.' LIMIT 1 FOR UPDATE');
+                $wallet=$walletRows?$walletRows[0]:array('available_points'=>0,'reserved_points'=>0);
+                $reserved=(int)$wallet['reserved_points'];
+                $bonusRows=$db->executeS('SELECT reserved_points FROM `'._DB_PREFIX_.'ntcr_activity_bonus` WHERE id_publisher='.$id.' FOR UPDATE');
+                foreach($bonusRows as $bonusRow)$reserved+=(int)$bonusRow['reserved_points'];
+                if($manager&&$reserved>0)throw new RuntimeException('Açık bir ödül talebi bulunduğu için önce talebi sonuçlandırın.');
+                $available=(int)$wallet['available_points'];
+                if($manager&&$available!==0)$db->insert('ntcr_ledger',array('id_shop'=>$shop,'id_publisher'=>$id,'type'=>'manager_lock','points'=>-$available,'idempotency_key'=>'manager-lock:'.$id.':'.time(),'description'=>'Menajer hesabı puan kapatma','id_employee'=>(int)$this->context->employee->id,'date_add'=>date('Y-m-d H:i:s')));
+                $db->update('ntcr_publisher',array('is_manager'=>$manager?1:0,'cash_allowed'=>$manager?0:(int)$p['cash_allowed'],'date_upd'=>date('Y-m-d H:i:s')),'id_publisher='.$id);
+                if($manager){
+                    $db->execute('UPDATE `'._DB_PREFIX_.'ntcr_wallet` SET available_points=0,reserved_points=0,date_upd=NOW() WHERE id_publisher='.$id);
+                    $db->execute('UPDATE `'._DB_PREFIX_.'ntcr_activity_bonus` SET available_points=0,reserved_points=0,date_upd=NOW() WHERE id_publisher='.$id);
+                    $db->execute('UPDATE `'._DB_PREFIX_.'ntcr_period_entitlement` SET net_points=0,date_upd=NOW() WHERE id_publisher='.$id);
+                    $db->execute("UPDATE `"._DB_PREFIX_."ntcr_source_row` SET validation_status='manager',validation_message='Menajer hesabı; puan hesaplaması kapalı.',target_points=0 WHERE id_publisher=".$id);
+                }else{
+                    $db->execute("UPDATE `"._DB_PREFIX_."ntcr_source_row` SET validation_status='ready',validation_message='' WHERE id_publisher=".$id." AND validation_status='manager'");
+                }
+                $db->execute('COMMIT');$this->confirmations[]=$manager?'Yayıncı menajer olarak işaretlendi; puan kullanımı kapatıldı.':'Menajer işareti kaldırıldı.';
+            }catch(Exception $e){$db->execute('ROLLBACK');$this->errors[]=$e->getMessage();}
+        }
         parent::postProcess();
     }
     private function adjustPublisherPoints()
