@@ -2,6 +2,7 @@
 require __DIR__.'/../classes/NtcrHandle.php';require __DIR__.'/../classes/NtcrDecimal.php';require __DIR__.'/../classes/NtcrXlsxReader.php';require __DIR__.'/../classes/NtcrRequestService.php';require __DIR__.'/../classes/NtcrIncentiveService.php';require __DIR__.'/../classes/NtcrService.php';
 $ok=0;$assert=function($cond,$msg)use(&$ok){if(!$cond)throw new RuntimeException('FAIL: '.$msg);$ok++;};
 $assert(NtcrHandle::normalize('dilekalk13')==='dilekalk13','plain handle');$assert(NtcrHandle::normalize('@DilekAlk13')==='dilekalk13','at handle');$assert(NtcrHandle::normalize('https://www.tiktok.com/@dilekalk13?x=1')==='dilekalk13','url handle');
+$assert(NtcrHandle::normalize("@xx_hasan.47\xE2\x80\x8B")==='xx_hasan.47','zero width character normalization');$assert(NtcrHandle::same('@XX_Hasan.47','xx_hasan.47')===true,'canonical handle comparison');
 try{NtcrHandle::normalize('https://tiktok.example/@x');$assert(false,'fake domain');}catch(InvalidArgumentException $e){$assert(true,'fake domain rejected');}
 $assert(NtcrDecimal::points('50','0.02','40')===40000,'50 USD');$assert(NtcrDecimal::points('52.213','0.02','40')===41770,'52.213 USD');$assert(NtcrDecimal::points('26.607','0.02','40')===21285,'26.607 USD');
 $assert(NtcrRequestService::validIban('TR330006100519786457841326')===true,'valid TR IBAN');$assert(NtcrRequestService::validIban('TR330006100519786457841327')===false,'invalid TR IBAN');

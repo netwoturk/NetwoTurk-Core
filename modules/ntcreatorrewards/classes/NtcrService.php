@@ -30,9 +30,16 @@ class NtcrService
     }
     private static function matchPublisher($db,$shop,$creator,$handle,$employee)
     {
+        NtcrInstaller::ensurePublisherAliasSchema();
         $matches=array();
         if($creator!==null)$matches=$db->executeS("SELECT * FROM `"._DB_PREFIX_."ntcr_publisher` WHERE id_shop=".(int)$shop." AND creator_id='".pSQL($creator)."' LIMIT 2");
+        if(!$matches&&$creator!==null)$matches=$db->executeS("SELECT p.* FROM `"._DB_PREFIX_."ntcr_publisher_alias` a INNER JOIN `"._DB_PREFIX_."ntcr_publisher` p ON p.id_publisher=a.id_publisher WHERE a.id_shop=".(int)$shop." AND a.creator_id='".pSQL($creator)."' AND p.status='verified' LIMIT 2");
         if(!$matches&&$handle)$matches=$db->executeS("SELECT * FROM `"._DB_PREFIX_."ntcr_publisher` WHERE id_shop=".(int)$shop." AND status='verified' AND handle='".pSQL($handle)."' LIMIT 2");
+        if(!$matches&&$handle)$matches=$db->executeS("SELECT p.* FROM `"._DB_PREFIX_."ntcr_publisher_alias` a INNER JOIN `"._DB_PREFIX_."ntcr_publisher` p ON p.id_publisher=a.id_publisher WHERE a.id_shop=".(int)$shop." AND a.handle='".pSQL($handle)."' AND p.status='verified' LIMIT 2");
+        if(!$matches&&$handle){
+            $verified=$db->executeS("SELECT * FROM `"._DB_PREFIX_."ntcr_publisher` WHERE id_shop=".(int)$shop." AND status='verified' AND handle IS NOT NULL");
+            foreach($verified as $candidate)if(NtcrHandle::same($candidate['handle'],$handle))$matches[]=$candidate;
+        }
         if(count($matches)>1)return array(null,'conflict','Birden fazla yayıncı eşleşti; yönetici incelemesi gerekiyor.');
         if(count($matches)===1)return !empty($matches[0]['is_manager'])?array($matches[0],'manager','Menajer hesabı; puan hesaplaması kapalı.'):array($matches[0],'ready','');
         if($handle){$pending=$db->executeS("SELECT id_publisher FROM `"._DB_PREFIX_."ntcr_publisher` WHERE id_shop=".(int)$shop." AND status='pending' AND pending_handle='".pSQL($handle)."' LIMIT 2");if(count($pending)>1)return array(null,'conflict','Aynı kullanıcı adı için birden fazla bekleyen kayıt var.');if(count($pending)===1)return array(null,'unmatched','Yayıncı başvurusu yönetici onayı bekliyor.');}
@@ -57,16 +64,26 @@ class NtcrService
     }
     public static function claimHistoricalRows($publisher,$shop,$employee)
     {
-        NtcrInstaller::ensureActivitySchema();$db=Db::getInstance();$db->execute('START TRANSACTION');
+        NtcrInstaller::ensureActivitySchema();NtcrInstaller::ensurePublisherAliasSchema();$db=Db::getInstance();$db->execute('START TRANSACTION');
         try{
             $locked=$db->executeS('SELECT * FROM `'._DB_PREFIX_.'ntcr_publisher` WHERE id_publisher='.(int)$publisher.' AND id_shop='.(int)$shop." AND status='verified' LIMIT 1 FOR UPDATE");$p=$locked?$locked[0]:false;
             if(!$p||(!$p['handle']&&!$p['creator_id']))throw new RuntimeException('Doğrulanmış yayıncı kimliği bulunamadı.');if(!empty($p['is_manager']))throw new RuntimeException('Menajer hesabında puan aktarımı kapalıdır.');
-            $identity=array();if($p['creator_id'])$identity[]="r.creator_id='".pSQL($p['creator_id'])."'";if($p['handle'])$identity[]="r.handle='".pSQL($p['handle'])."'";
-            $rows=$db->executeS('SELECT r.*,b.status batch_status,b.fx_rate,b.share_rate FROM `'._DB_PREFIX_.'ntcr_source_row` r INNER JOIN `'._DB_PREFIX_.'ntcr_batch` b ON b.id_batch=r.id_batch WHERE b.id_shop='.(int)$shop.' AND r.id_publisher IS NULL AND r.incentive_usd IS NOT NULL AND ('.implode(' OR ',$identity).') FOR UPDATE');
+            // Adaylari PHP tarafinda da normalize ederek eski raporlardaki gorunmez
+            // karakterleri yakala. Yalnizca Creator ID veya TikTok kullanici adi
+            // birebir ayniysa baglanir; gorunen ad uzerinden tahmin yapilmaz.
+            $aliases=$db->executeS('SELECT creator_id,handle FROM `'._DB_PREFIX_.'ntcr_publisher_alias` WHERE id_shop='.(int)$shop.' AND id_publisher='.(int)$publisher);$creatorIds=array();$handles=array();if($p['creator_id'])$creatorIds[]=(string)$p['creator_id'];if($p['handle'])$handles[]=$p['handle'];foreach($aliases as $alias){if($alias['creator_id'])$creatorIds[]=(string)$alias['creator_id'];if($alias['handle'])$handles[]=$alias['handle'];}
+            $candidates=$db->executeS('SELECT r.*,b.status batch_status,b.fx_rate,b.share_rate FROM `'._DB_PREFIX_.'ntcr_source_row` r INNER JOIN `'._DB_PREFIX_.'ntcr_batch` b ON b.id_batch=r.id_batch WHERE b.id_shop='.(int)$shop.' AND r.id_publisher IS NULL AND r.incentive_usd IS NOT NULL ORDER BY r.period ASC,r.id_batch ASC,r.id_source_row ASC FOR UPDATE');
+            $rows=array();foreach($candidates as $candidate){$creatorMatch=$candidate['creator_id']&&in_array((string)$candidate['creator_id'],$creatorIds,true);$handleMatch=false;if($candidate['handle'])foreach($handles as $knownHandle)if(NtcrHandle::same($knownHandle,$candidate['handle'])){$handleMatch=true;break;}if($creatorMatch||$handleMatch)$rows[]=$candidate;}
             $linked=0;$activated=0;$pending=0;
             foreach($rows as $r){$target=null;if($r['batch_status']==='approved'){if($r['fx_rate']===null)throw new RuntimeException('Onaylı raporun dönem kuru bulunamadı.');$covered=self::isPeriodCovered($shop,(int)$p['id_publisher'],$r['period']);$mode=$covered?'none':self::activityBonusMode($r['live_hours'],$r['valid_days'],$r['diamonds']);$target=$covered?0:NtcrDecimal::points($r['incentive_usd'],$r['share_rate'],$r['fx_rate'])+($mode==='general'?100000:0);self::syncActivityBonus($db,$shop,(int)$p['id_publisher'],$r['period'],$mode==='explore'?100000:0,(int)$r['id_batch']);self::applyApprovedEntitlement($db,$r,$p,$target,$shop,$employee);$activated++;}else{$pending++;}$db->update('ntcr_source_row',array('id_publisher'=>(int)$p['id_publisher'],'validation_status'=>'ready','validation_message'=>'','target_points'=>$target),'id_source_row='.(int)$r['id_source_row']);$linked++;}
             $db->execute('COMMIT');return array('linked'=>$linked,'activated'=>$activated,'pending'=>$pending);
         }catch(Exception $e){$db->execute('ROLLBACK');throw $e;}
+    }
+    public static function bindSourceIdentity($publisher,$batch,$sourceRowNo,$shop,$employee)
+    {
+        NtcrInstaller::ensurePublisherAliasSchema();$db=Db::getInstance();$p=$db->getRow('SELECT * FROM `'._DB_PREFIX_.'ntcr_publisher` WHERE id_publisher='.(int)$publisher.' AND id_shop='.(int)$shop." AND status='verified'");if(!$p)throw new RuntimeException('Doğrulanmış yayıncı bulunamadı.');if(!empty($p['is_manager']))throw new RuntimeException('Menajer hesabına puan bağlanamaz.');$row=$db->getRow('SELECT r.* FROM `'._DB_PREFIX_.'ntcr_source_row` r INNER JOIN `'._DB_PREFIX_.'ntcr_batch` b ON b.id_batch=r.id_batch WHERE r.id_batch='.(int)$batch.' AND r.source_row_no='.(int)$sourceRowNo.' AND b.id_shop='.(int)$shop.' AND r.id_publisher IS NULL');if(!$row)throw new RuntimeException('Eşleşmeyen rapor kaydı bulunamadı.');
+        $creator=$row['creator_id']?:null;$handle=$row['handle']?:null;if(!$creator&&!$handle)throw new RuntimeException('Bu rapor satırında bağlanabilir Creator ID veya kullanıcı adı yok.');if($creator&&$db->getValue("SELECT id_publisher FROM `"._DB_PREFIX_."ntcr_publisher_alias` WHERE id_shop=".(int)$shop." AND creator_id='".pSQL($creator)."' AND id_publisher<>".(int)$publisher))throw new RuntimeException('Bu Creator ID başka bir yayıncıya bağlı.');if($handle&&$db->getValue("SELECT id_publisher FROM `"._DB_PREFIX_."ntcr_publisher_alias` WHERE id_shop=".(int)$shop." AND handle='".pSQL($handle)."' AND id_publisher<>".(int)$publisher))throw new RuntimeException('Bu rapor kullanıcı adı başka bir yayıncıya bağlı.');
+        $aliasSql='INSERT IGNORE INTO `'._DB_PREFIX_.'ntcr_publisher_alias` (id_shop,id_publisher,creator_id,handle,id_employee,date_add) VALUES ('.(int)$shop.','.(int)$publisher.','.($creator?"'".pSQL($creator)."'":'NULL').','.($handle?"'".pSQL($handle)."'":'NULL').','.(int)$employee.',NOW())';if(!$db->execute($aliasSql))throw new RuntimeException('Rapor kimliği kaydedilemedi.');if(!$p['creator_id']&&$creator)$db->update('ntcr_publisher',array('creator_id'=>pSQL($creator),'date_upd'=>date('Y-m-d H:i:s')),'id_publisher='.(int)$publisher);$result=self::claimHistoricalRows($publisher,$shop,$employee);$db->insert('ntcr_audit',array('id_shop'=>$shop,'actor_type'=>'employee','actor_id'=>$employee,'action'=>'source_identity_bound','entity_type'=>'publisher','entity_id'=>$publisher,'payload_json'=>json_encode(array('batch'=>$batch,'source_row_no'=>$sourceRowNo,'creator_id'=>$creator,'handle'=>$handle),JSON_UNESCAPED_UNICODE),'date_add'=>date('Y-m-d H:i:s')));return $result;
     }
     private static function applyApprovedEntitlement($db,$row,$publisher,$target,$shop,$employee)
     {
